@@ -1,0 +1,16 @@
+# Java / Maven
+target/
+*.class
+
+# Terraform
+terraform/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!example.tfvars
+crash.log
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/

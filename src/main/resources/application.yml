@@ -1,0 +1,32 @@
+spring:
+  application:
+    name: infra-demo
+  # Let in-flight requests finish before the server stops during a rolling deploy.
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+server:
+  port: 8080
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # Expose only what we need: health (probes), info, and Prometheus metrics.
+        include: health,info,prometheus
+  endpoint:
+    health:
+      # Serve Kubernetes-style liveness/readiness probe groups at
+      # /actuator/health/liveness and /actuator/health/readiness.
+      probes:
+        enabled: true
+      show-details: always
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState
+  metrics:
+    tags:
+      application: infra-demo

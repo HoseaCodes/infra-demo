@@ -1,0 +1,81 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: infra-demo
+  labels:
+    app: infra-demo
+spec:
+  replicas: 2
+  # Roll out new versions without downtime: never drop below capacity,
+  # add at most one extra pod at a time.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: infra-demo
+  template:
+    metadata:
+      labels:
+        app: infra-demo
+      annotations:
+        # Let Prometheus discover and scrape the Actuator endpoint.
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/actuator/prometheus"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: infra-demo
+          # Replace with your registry image, e.g. the ECR URL from terraform output.
+          image: infra-demo:local
+          ports:
+            - containerPort: 8080
+          # Requests drive scheduling & the HPA; limits cap blast radius.
+          # Sized for a JVM service.
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "384Mi"
+            limits:
+              cpu: "1"
+              memory: "512Mi"
+          # Startup probe absorbs JVM warmup so liveness doesn't kill a slow-starting
+          # pod: allow up to 30 * 5s = 150s to come up.
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            failureThreshold: 30
+            periodSeconds: 5
+          # Liveness: restart the container if the app wedges.
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            periodSeconds: 10
+          # Readiness: hold traffic until ready, and drain on shutdown.
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8080
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          # The JVM needs a writable temp dir; mount one so the root fs stays read-only.
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+      # Give in-flight requests time to drain before SIGKILL.
+      terminationGracePeriodSeconds: 30
